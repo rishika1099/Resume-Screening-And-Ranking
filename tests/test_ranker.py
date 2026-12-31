@@ -1,0 +1,154 @@
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from ranker.db import Database  # noqa: E402
+from ranker.documents import Skill, UnreadableDocument, extract_text, parse_requirements, tokenize  # noqa: E402
+from ranker.entities import extract_entities, years_of_experience  # noqa: E402
+from ranker.scoring import Weights, count_phrase, count_skill, phrase_score, rank  # noqa: E402
+
+JOB = "Data Scientist\nAt least 4 years of experience.\nSkills:\nPython: 5\nMachine Learning | ML: 4\nSQL\n"
+RESUME = """JANE DOE
+jane.doe@example.com | +1 555 0123 4567
+Experience
+Data Scientist, Northwind Labs Inc, Jan 2020 - Dec 2022
+- Built Python models
+Analyst, Harborview Group, 2019 - 2021
+Education
+Bachelor of Science, Lakeside University, 2012 - 2016
+Skills
+Python, SQL
+"""
+
+
+def test_tokenize_keeps_technical_names():
+    assert tokenize("C++, C#, Node.js and CI/CD.") == ["C++", "C#", "Node.js", "and", "CI", "CD"]
+
+
+def test_parse_requirements():
+    job = parse_requirements(JOB)
+    assert job.title == "Data Scientist"
+    assert job.min_years == 4
+    assert job.skills == [Skill("Python", 5), Skill("Machine Learning | ML", 4), Skill("SQL", 3)]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Engineer\nSkills: Python, C++, SQL", ["Python", "C++", "SQL"]),
+    ("Python: 5\nSQL: 2", ["Python", "SQL"]),
+    ("Engineer\nWe are looking for someone who enjoys hard problems.\nPython\nSQL", ["Python", "SQL"]),
+    ("Engineer\nSkills:\nPython\nBenefits:\nFree lunch", ["Python"]),
+])
+def test_requirement_layouts(text, expected):
+    assert [skill.name for skill in parse_requirements(text).skills] == expected
+
+
+@pytest.mark.parametrize("text, phrase, expected", [
+    ("Python and python", "Python", 2),
+    ("Kuberentes cluster", "Kubernetes", 1),       # typo is accepted
+    ("machine learnng work", "Machine Learning", 1),
+    ("JavaScript developer", "Java", 0),
+    ("MySQL and NoSQL", "SQL", 0),
+    ("a scalar value", "Scala", 0),
+    ("go to work", "Go", 0),
+    ("services in Go", "Go", 1),
+    ("power by design", "Power BI", 0),
+    ("REST APIs", "REST API", 1),
+    ("C and C++", "C++", 1),
+    ("", "Python", 0),
+])
+def test_count_phrase(text, phrase, expected):
+    assert count_phrase(tokenize(text), phrase) == expected
+
+
+def test_threshold_controls_fuzziness():
+    words = tokenize("Kuberentes")
+    assert count_phrase(words, "Kubernetes", 100) == 0
+    assert count_phrase(words, "Kubernetes", 80) == 1
+
+
+def test_alternative_spellings_are_added_up():
+    assert count_skill(tokenize("ML and machine learning"), "Machine Learning | ML") == 2
+
+
+def test_phrase_score_uses_weights_and_limits_keyword_stuffing():
+    skills = [Skill("Python", 9), Skill("SQL", 1)]
+    assert phrase_score({"Python": 1, "SQL": 0}, skills) > phrase_score({"Python": 0, "SQL": 50}, skills)
+    assert phrase_score({"Python": 3, "SQL": 3}, skills) == phrase_score({"Python": 99, "SQL": 99}, skills) == 1
+
+
+def test_experience_merges_overlaps_and_ignores_education():
+    assert years_of_experience(RESUME) == 4.0
+    assert years_of_experience("Experience\nDev, Jan 2025 - Present", date(2026, 6, 15)) == 1.5
+    assert years_of_experience("I have 6 years of experience") == 6
+
+
+def test_extract_entities():
+    found = extract_entities(RESUME)
+    assert found.name == "Jane Doe"
+    assert found.email == "jane.doe@example.com"
+    assert found.degrees == ["Bachelor of Science, Lakeside University, 2012 - 2016"]
+    assert found.organisations == ["Northwind Labs Inc", "Harborview Group", "Lakeside University"]
+
+
+def make(id, text, years=5.0):
+    return {"id": id, "text": text, "years": years}
+
+
+def test_rank_orders_best_first():
+    job = parse_requirements(JOB)
+    results = rank([make(1, "Paints houses"), make(2, "Python SQL machine learning data scientist"), make(3, "SQL")], job)
+    assert [r.resume_id for r in results] == [2, 3, 1]
+    assert all(0 <= r.score <= 100 for r in results)
+
+
+def test_experience_only_counts_when_the_role_asks_for_it():
+    pool = [make(1, "Python", 0), make(2, "Python", 10)]
+    assert rank(pool, parse_requirements(JOB))[0].resume_id == 2
+    no_minimum = rank(pool, parse_requirements("Role\nSkills:\nPython"))
+    assert no_minimum[0].score == no_minimum[1].score
+    assert no_minimum[0].experience is None
+
+
+def test_rank_edge_cases():
+    job = parse_requirements(JOB)
+    assert rank([], job) == []
+    assert rank([make(1, "Python")], job, weights=Weights(0, 0, 0))[0].score == 0
+
+
+def test_unreadable_files():
+    with pytest.raises(UnreadableDocument):
+        extract_text(b"not a pdf", "resume.pdf")
+    with pytest.raises(UnreadableDocument):
+        extract_text(b"  \n ", "empty.txt")
+
+
+def test_database_round_trip(tmp_path):
+    db = Database(tmp_path / "test.db")
+    resume, is_new = db.add_resume(RESUME.encode(), "jane.txt")
+    assert is_new and resume["name"] == "Jane Doe"
+    assert db.add_resume(RESUME.encode(), "copy.txt")[1] is False
+    assert len(db.resumes()) == 1
+    job = parse_requirements(JOB)
+    results = rank(db.resumes(), job)
+    assert db.ranking(db.save_ranking(job, results)) == results
+
+
+def test_app_ranks_samples(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("RESUME_DB", str(tmp_path / "app.db"))
+    db = Database(tmp_path / "app.db")
+    for path in sorted((ROOT / "samples" / "resumes").glob("*_01.pdf")):
+        db.add_resume(path.read_bytes(), path.name)
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
+    next(r for r in app.radio if r.label == "Skill requirements").set_value("Use a sample").run()
+    next(b for b in app.button if b.label == "Rank candidates").click().run()
+    assert not app.exception
+    assert any("Ranking for" in header.value for header in app.header)
+    # Streamlit prints bare expressions, which would show up as stray "None" text.
+    assert not any("None" in element.value for element in app.markdown)

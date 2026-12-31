@@ -1,0 +1,13 @@
+Android Developer
+Ship and maintain mobile apps used every day.
+At least 2 years of experience.
+
+Skills:
+Kotlin: 5
+Android SDK: 5
+Java: 4
+Jetpack Compose: 4
+Firebase: 3
+REST API: 3
+Gradle: 2
+Unit Testing: 2

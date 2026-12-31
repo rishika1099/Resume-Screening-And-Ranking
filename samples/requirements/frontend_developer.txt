@@ -1,0 +1,13 @@
+Frontend Developer
+Build fast, accessible web interfaces with designers.
+At least 2 years of experience.
+
+Skills:
+JavaScript: 5
+React: 5
+HTML: 4
+CSS: 4
+TypeScript: 3
+Redux: 3
+Responsive Design: 2
+Webpack: 2

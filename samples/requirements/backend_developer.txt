@@ -1,0 +1,13 @@
+Backend Developer
+Design services and databases that stay reliable under load.
+At least 3 years of experience.
+
+Skills:
+Java: 5
+Spring Boot: 5
+REST API: 4
+PostgreSQL: 4
+Microservices: 3
+Redis: 3
+Kafka: 2
+Docker: 2

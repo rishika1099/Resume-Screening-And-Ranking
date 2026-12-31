@@ -1,0 +1,13 @@
+DevOps Engineer
+Automate deployments and keep production systems healthy.
+At least 4 years of experience.
+
+Skills:
+Kubernetes: 5
+Docker: 5
+AWS: 4
+Terraform: 4
+CI/CD: 3
+Linux: 3
+Ansible: 2
+Prometheus: 2

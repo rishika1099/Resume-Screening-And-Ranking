@@ -1,0 +1,13 @@
+Data Scientist
+Build predictive models and explain the results to business teams.
+At least 3 years of experience.
+
+Skills:
+Python: 5
+Machine Learning: 5
+Statistics: 4
+SQL: 4
+Pandas: 3
+TensorFlow: 3
+Data Visualization: 2
+NLP: 2

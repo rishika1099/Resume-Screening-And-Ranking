@@ -1,0 +1,13 @@
+Financial Analyst
+Model company performance and support investment decisions.
+At least 3 years of experience.
+
+Skills:
+Financial Modeling: 5
+Excel: 5
+Valuation: 4
+Forecasting: 4
+Accounting: 3
+SQL: 3
+Risk Analysis: 2
+Budgeting: 2
