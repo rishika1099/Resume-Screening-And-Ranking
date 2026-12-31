@@ -38,6 +38,14 @@ Experience and degree are skipped if the role does not ask for them.
 
 The weights are adjustable in the app. They are sensible starting points, not learned values. Because cosine is relative to the pool, scores from different pools are not comparable.
 
+### Cosine similarity
+
+![Text becomes word weights, drawn as arrows. A smaller angle between two arrows means a closer match.](docs/cosine-similarity.svg)
+
+Each document becomes a list of numbers, one per word or two-word phrase. TF-IDF gives a higher weight to words the document uses often and a lower one to words that appear in most documents. Cosine similarity is then the cosine of the angle between two lists: 1 means the same mix of words, 0 means no words in common. Length does not matter, so a long resume gains nothing just by being long.
+
+These are not embeddings. An embedding is also a list of numbers, but a trained neural network produces it to capture meaning, so "K8s" and "Kubernetes" would be close. TF-IDF only matches words and treats them as unrelated.
+
 ## Requirement document
 
 PDF or TXT. Scores are optional (default 3), and `|` separates alternative spellings.
