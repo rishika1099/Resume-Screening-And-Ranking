@@ -12,11 +12,10 @@ from pathlib import Path
 
 import spacy
 
+from .documents import DEGREE
+
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PHONE = re.compile(r"(?<!\w)\+?\(?\d[\d\s().-]{8,16}\d(?!\w)")
-DEGREE = re.compile(
-    r"\b(?:Bachelor|Master|Ph\.?D|Doctorate|MBA|MCA|BCA|B\.?\s?Tech|M\.?\s?Tech|B\.?Sc|M\.?Sc|B\.S\.?|M\.S\.?|B\.E\.?)(?!\w)",
-)
 HEADING = re.compile(
     r"^(?:(?:work|professional|relevant)\s+)?"
     r"(experience|employment(?: history)?|education|projects?|(?:technical )?skills|summary|objective|"
@@ -65,6 +64,17 @@ def split_sections(text: str) -> dict[str, list[str]]:
         else:
             sections[current].append(line)
     return sections
+
+
+def job_text(text: str) -> str:
+    """The parts of a resume that describe work done, rather than claims about it."""
+    sections = split_sections(text)
+    return "\n".join(line for name in ("experience", "project", "projects") for line in sections.get(name, []))
+
+
+def education_text(text: str) -> str:
+    sections = split_sections(text)
+    return "\n".join(sections["education"]) if "education" in sections else text
 
 
 def years_of_experience(text: str, today: date | None = None) -> float:

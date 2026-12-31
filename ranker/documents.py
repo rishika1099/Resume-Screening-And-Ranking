@@ -15,6 +15,14 @@ SKILLS_HEADING = re.compile(
     re.IGNORECASE,
 )
 WEIGHTED = re.compile(r"^(.*?)\s*[:=]\s*(\d+(?:\.\d+)?)$")
+DEGREE = re.compile(
+    r"\b(?:(?P<doctor>Ph\.?\s?D|Doctorate|Doctor of)"
+    r"|(?P<master>Master(?:s| of)?|MBA|MCA|M\.?\s?Tech|M\.?Sc|M\.A\.?"
+    r"|M\.?S(?!\s+(?:Office|Excel|Word|Project|SQL|Access|Teams|PowerPoint))\.?)"
+    r"|(?P<bachelor>Bachelor(?:s| of)?|BCA|B\.?\s?Tech|B\.?Sc|B\.A\.?|B\.E\.?|B\.?S\.?))(?!\w)"
+)
+DEGREE_LEVELS = {"bachelor": 1, "master": 2, "doctor": 3}
+DEGREE_FIELDS = re.compile(r"\s(?:degree\s+)?in\s+([^.;\n]+)")
 MIN_YEARS = re.compile(r"(\d+)\s*\+?\s*(?:years?|yrs?)\b", re.IGNORECASE)
 
 
@@ -34,6 +42,8 @@ class Requirement:
     text: str
     skills: list[Skill] = field(default_factory=list)
     min_years: float = 0.0
+    min_degree: int = 0  # 0 none, 1 bachelor, 2 master, 3 doctorate
+    fields: list[str] = field(default_factory=list)  # any one of these subjects is enough
 
 
 def extract_text(data: bytes, filename: str) -> str:
@@ -54,6 +64,23 @@ def tokenize(text: str) -> list[str]:
     return TOKEN.findall(text)
 
 
+def degree_levels(text: str) -> list[int]:
+    return [DEGREE_LEVELS[match.lastgroup] for match in DEGREE.finditer(text)]
+
+
+def parse_degree(text: str) -> tuple[int, list[str]]:
+    """Read the lowest accepted degree and its subjects, such as "Bachelor's degree in Physics or Maths"."""
+    for line in text.splitlines():
+        levels = degree_levels(line)
+        if not levels:
+            continue
+        subjects = DEGREE_FIELDS.search(line, DEGREE.search(line).end())
+        parts = re.split(r",|/|\bor\b|\band\b", subjects[1]) if subjects else []
+        fields = [part.strip() for part in parts]
+        return min(levels), [f for f in fields if f and not re.search(r"\b(?:related|similar|equivalent)\b", f)]
+    return 0, []
+
+
 def parse_requirements(text: str) -> Requirement:
     """Read the title, minimum years and skills (one per line or comma separated).
 
@@ -71,7 +98,8 @@ def parse_requirements(text: str) -> Requirement:
 
     start = next((i for i, line in enumerate(body) if SKILLS_HEADING.match(line)), None)
     if start is None:
-        chunks = [line for line in body if len(line.split()) <= 4 and not line.endswith((":", "."))]
+        chunks = [line for line in body if len(line.split()) <= 4 and not line.endswith((":", "."))
+                  and not DEGREE.search(line)]
     else:
         chunks = [SKILLS_HEADING.match(body[start]).group(1) or ""]
         for line in body[start + 1:]:
@@ -88,4 +116,4 @@ def parse_requirements(text: str) -> Requirement:
             skills.setdefault(name.lower(), Skill(name, weight))
 
     years = MIN_YEARS.search(text)
-    return Requirement(title, text, list(skills.values()), float(years[1]) if years else 0.0)
+    return Requirement(title, text, list(skills.values()), float(years[1]) if years else 0.0, *parse_degree(text))

@@ -1,6 +1,7 @@
 Android Developer
 Ship and maintain mobile apps used every day.
 At least 2 years of experience.
+Bachelor's degree in Computer Science or Software Engineering.
 
 Skills:
 Kotlin: 5

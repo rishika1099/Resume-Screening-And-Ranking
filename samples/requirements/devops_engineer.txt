@@ -1,6 +1,7 @@
 DevOps Engineer
 Automate deployments and keep production systems healthy.
 At least 4 years of experience.
+Bachelor's degree in Computer Science or Information Technology.
 
 Skills:
 Kubernetes: 5

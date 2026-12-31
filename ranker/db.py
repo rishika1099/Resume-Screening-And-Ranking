@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     text TEXT NOT NULL,
     skills TEXT NOT NULL,
     min_years REAL NOT NULL,
+    degree TEXT NOT NULL DEFAULT '{}',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS results (
@@ -49,6 +50,8 @@ class Database:
         self.path = str(path)
         with self._connect() as connection:
             connection.executescript(SCHEMA)
+            if "degree" not in {row["name"] for row in connection.execute("PRAGMA table_info(jobs)")}:
+                connection.execute("ALTER TABLE jobs ADD COLUMN degree TEXT NOT NULL DEFAULT '{}'")
 
     @contextmanager
     def _connect(self):
@@ -89,8 +92,9 @@ class Database:
         skills = json.dumps([asdict(skill) for skill in requirement.skills])
         with self._connect() as connection:
             job_id = connection.execute(
-                "INSERT INTO jobs (title, text, skills, min_years) VALUES (?, ?, ?, ?)",
-                (requirement.title, requirement.text, skills, requirement.min_years),
+                "INSERT INTO jobs (title, text, skills, min_years, degree) VALUES (?, ?, ?, ?, ?)",
+                (requirement.title, requirement.text, skills, requirement.min_years,
+                 json.dumps({"level": requirement.min_degree, "fields": requirement.fields})),
             ).lastrowid
             connection.executemany(
                 "INSERT INTO results (job_id, resume_id, position, score, detail) VALUES (?, ?, ?, ?, ?)",

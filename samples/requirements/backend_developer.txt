@@ -1,6 +1,7 @@
 Backend Developer
 Design services and databases that stay reliable under load.
 At least 3 years of experience.
+Bachelor's degree in Computer Science or Software Engineering.
 
 Skills:
 Java: 5

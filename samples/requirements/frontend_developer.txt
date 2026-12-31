@@ -1,6 +1,7 @@
 Frontend Developer
 Build fast, accessible web interfaces with designers.
 At least 2 years of experience.
+Bachelor's degree in Computer Science or Information Technology.
 
 Skills:
 JavaScript: 5

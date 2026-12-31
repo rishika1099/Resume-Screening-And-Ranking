@@ -1,6 +1,7 @@
 Data Scientist
 Build predictive models and explain the results to business teams.
 At least 3 years of experience.
+Bachelor's degree in Statistics or Computer Science.
 
 Skills:
 Python: 5

@@ -1,12 +1,13 @@
 """Phrase matching, cosine similarity and the hybrid ranking built from them."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from rapidfuzz import fuzz
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 from sklearn.metrics.pairwise import linear_kernel
 
-from .documents import Requirement, Skill, tokenize
+from .documents import Requirement, Skill, degree_levels, tokenize
+from .entities import education_text, job_text
 
 DEFAULT_THRESHOLD = 85
 # One mention earns most of the credit, so repeating a keyword gains little.
@@ -15,9 +16,11 @@ MENTION_CREDIT = {0: 0.0, 1: 0.8, 2: 0.9}
 
 @dataclass
 class Weights:
-    phrase: float = 0.60
-    cosine: float = 0.25
-    experience: float = 0.15
+    phrase: float = 0.35
+    cosine: float = 0.20
+    in_job: float = 0.25
+    experience: float = 0.10
+    degree: float = 0.10
 
 
 @dataclass
@@ -28,6 +31,9 @@ class Result:
     cosine: float
     experience: float | None  # None when the role states no minimum
     score: float
+    in_job: float = 0.0
+    degree: float | None = None  # None when the role asks for no degree
+    job_counts: dict[str, int] = field(default_factory=dict)
 
 
 def _short_word_matches(word: str, wanted: str) -> bool:
@@ -71,6 +77,26 @@ def phrase_score(counts: dict[str, int], skills: list[Skill]) -> float:
     return sum(s.weight * MENTION_CREDIT.get(counts[s.name], 1.0) for s in skills) / total
 
 
+def in_job_score(job_counts: dict[str, int], skills: list[Skill]) -> float:
+    """Share of the total skill score for skills used in a job or project, 0 to 1."""
+    total = sum(skill.weight for skill in skills)
+    return sum(s.weight for s in skills if job_counts[s.name]) / total if total else 0.0
+
+
+def degree_score(education: str, requirement: Requirement, threshold: float = DEFAULT_THRESHOLD) -> float | None:
+    """Half for the level and half for the subject. One level short earns half of the level part."""
+    if not requirement.min_degree:
+        return None
+    levels = degree_levels(education)
+    if not levels:
+        return 0.0
+    level = {0: 1.0, 1: 0.5}.get(max(0, requirement.min_degree - max(levels)), 0.0)
+    if not requirement.fields:
+        return level
+    words = tokenize(education)
+    return (level + any(count_phrase(words, subject, threshold) for subject in requirement.fields)) / 2
+
+
 def _terms(text: str) -> list[str]:
     words = [word.lower() for word in tokenize(text)]
     words = [word for word in words if word not in ENGLISH_STOP_WORDS]
@@ -97,29 +123,44 @@ def _without_identity(resume: dict) -> str:
     return text
 
 
-def rank(resumes: list[dict], requirement: Requirement, threshold: float = DEFAULT_THRESHOLD,
-         weights: Weights | None = None) -> list[Result]:
-    """Score every resume and return them best first.
+def combine(result: Result, best_cosine: float, weights: Weights) -> float:
+    """Weighted average out of 100, leaving out anything the role does not ask for."""
+    parts = [(weights.phrase, result.phrase), (weights.cosine, result.cosine / (best_cosine or 1.0)),
+             (weights.in_job, result.in_job), (weights.experience, result.experience), (weights.degree, result.degree)]
+    parts = [(weight, value) for weight, value in parts if value is not None]
+    total = sum(weight for weight, _ in parts)
+    return round(100 * sum(weight * value for weight, value in parts) / total, 1) if total else 0.0
+
+
+def order(results: list[Result], weights: Weights) -> list[Result]:
+    """Score and sort. Raw cosines are small, so the closest resume in the pool is scaled to 1."""
+    best = max((r.cosine for r in results), default=0.0)
+    scored = [replace(r, score=combine(r, best, weights)) for r in results]
+    return sorted(scored, key=lambda r: (-r.score, -r.cosine, r.resume_id))
+
+
+def measure(resumes: list[dict], requirement: Requirement, threshold: float = DEFAULT_THRESHOLD) -> list[Result]:
+    """Work out every part of the score for each resume, before weighting.
 
     Each resume is a dict with id, text and years, plus optional name, email and
     phone, which are removed before comparing documents.
     """
-    weights = weights or Weights()
-    cosines = cosine_scores(requirement.text, [_without_identity(r) for r in resumes])
-    # Raw TF-IDF cosines are small, so the closest resume in the pool is scaled to 1.
-    best = max(cosines, default=0.0) or 1.0
-
+    skills = requirement.skills
     results = []
-    for resume, cosine in zip(resumes, cosines):
-        words = tokenize(resume["text"])
-        counts = {s.name: count_skill(words, s.name, threshold) for s in requirement.skills}
-        phrase = phrase_score(counts, requirement.skills)
-        parts = [(weights.phrase, phrase), (weights.cosine, cosine / best)]
-        experience = None
-        if requirement.min_years:
-            experience = min(1.0, resume["years"] / requirement.min_years)
-            parts.append((weights.experience, experience))
-        total = sum(weight for weight, _ in parts)
-        score = 100 * sum(weight * value for weight, value in parts) / total if total else 0.0
-        results.append(Result(resume["id"], counts, phrase, cosine, experience, round(score, 1)))
-    return sorted(results, key=lambda r: (-r.score, -r.cosine, r.resume_id))
+    for resume, cosine in zip(resumes, cosine_scores(requirement.text, [_without_identity(r) for r in resumes])):
+        words, job_words = tokenize(resume["text"]), tokenize(job_text(resume["text"]))
+        counts = {s.name: count_skill(words, s.name, threshold) for s in skills}
+        job_counts = {s.name: count_skill(job_words, s.name, threshold) for s in skills}
+        results.append(Result(
+            resume_id=resume["id"], counts=counts, job_counts=job_counts, score=0.0, cosine=cosine,
+            phrase=phrase_score(counts, skills), in_job=in_job_score(job_counts, skills),
+            experience=min(1.0, resume["years"] / requirement.min_years) if requirement.min_years else None,
+            degree=degree_score(education_text(resume["text"]), requirement, threshold),
+        ))
+    return results
+
+
+def rank(resumes: list[dict], requirement: Requirement, threshold: float = DEFAULT_THRESHOLD,
+         weights: Weights | None = None) -> list[Result]:
+    """Score every resume and return them best first."""
+    return order(measure(resumes, requirement, threshold), weights or Weights())

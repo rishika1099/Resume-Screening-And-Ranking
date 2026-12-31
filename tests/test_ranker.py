@@ -8,9 +8,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from ranker.db import Database  # noqa: E402
-from ranker.documents import Skill, UnreadableDocument, extract_text, parse_requirements, tokenize  # noqa: E402
+from ranker.documents import (  # noqa: E402
+    Requirement, Skill, UnreadableDocument, degree_levels, extract_text, parse_degree, parse_requirements, tokenize,
+)
 from ranker.entities import extract_entities, years_of_experience  # noqa: E402
-from ranker.scoring import Weights, count_phrase, count_skill, phrase_score, rank  # noqa: E402
+from ranker.scoring import Weights, count_phrase, count_skill, degree_score, phrase_score, rank  # noqa: E402
 
 JOB = "Data Scientist\nAt least 4 years of experience.\nSkills:\nPython: 5\nMachine Learning | ML: 4\nSQL\n"
 RESUME = """JANE DOE
@@ -95,6 +97,46 @@ def test_extract_entities():
     assert found.organisations == ["Northwind Labs Inc", "Harborview Group", "Lakeside University"]
 
 
+@pytest.mark.parametrize("text, expected", [
+    ("Bachelor's degree in Statistics, Computer Science or a related field.", (1, ["Statistics", "Computer Science"])),
+    ("Master's or PhD in Physics", (2, ["Physics"])),
+    ("BS in Economics", (1, ["Economics"])),
+    ("A bachelor party planner", (0, [])),
+    ("MS Office and MS Excel", (0, [])),
+    ("Python\nSQL", (0, [])),
+])
+def test_parse_degree(text, expected):
+    assert parse_degree(text) == expected
+
+
+def test_degree_levels():
+    assert degree_levels("B.Tech, M.Sc, Ph.D, MBA") == [1, 2, 3, 2]
+
+
+def test_degree_line_is_not_a_skill():
+    assert [s.name for s in parse_requirements("Role\nBachelor's in Physics\nPython").skills] == ["Python"]
+
+
+@pytest.mark.parametrize("education, expected", [
+    ("Bachelor of Science in Statistics", 0.75),  # right subject, one level short
+    ("Master of Science in Statistics", 1.0),
+    ("PhD in History", 0.5),
+    ("High school", 0.0),
+])
+def test_degree_score(education, expected):
+    assert degree_score(education, Requirement("Role", "", min_degree=2, fields=["Statistics"])) == expected
+    assert degree_score(education, Requirement("Role", "")) is None
+
+
+def test_skill_used_in_a_job_beats_the_same_skill_only_listed():
+    job = parse_requirements("Role\nSkills:\nPython")
+    used = make(1, "Experience\nEngineer\n- Built tools in Python\nSkills\nExcel")
+    listed = make(2, "Experience\nEngineer\n- Built tools in Excel\nSkills\nPython")
+    first, second = rank([listed, used], job)
+    assert (first.resume_id, first.in_job, second.in_job) == (1, 1.0, 0.0)
+    assert first.phrase == second.phrase
+
+
 def make(id, text, years=5.0):
     return {"id": id, "text": text, "years": years}
 
@@ -117,7 +159,7 @@ def test_experience_only_counts_when_the_role_asks_for_it():
 def test_rank_edge_cases():
     job = parse_requirements(JOB)
     assert rank([], job) == []
-    assert rank([make(1, "Python")], job, weights=Weights(0, 0, 0))[0].score == 0
+    assert rank([make(1, "Python")], job, weights=Weights(0, 0, 0, 0, 0))[0].score == 0
 
 
 def test_unreadable_files():
@@ -136,6 +178,16 @@ def test_database_round_trip(tmp_path):
     job = parse_requirements(JOB)
     results = rank(db.resumes(), job)
     assert db.ranking(db.save_ranking(job, results)) == results
+
+
+def test_old_database_is_upgraded(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE jobs (id INTEGER PRIMARY KEY, title TEXT, text TEXT, skills TEXT, min_years REAL)")
+    old.commit()
+    old.close()
+    assert Database(path).save_ranking(parse_requirements(JOB), []) == 1
 
 
 def test_app_ranks_samples(tmp_path, monkeypatch):

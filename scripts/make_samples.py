@@ -32,6 +32,16 @@ ROLES = {
     "Financial Analyst": (3, "Model company performance and support investment decisions.",
         ["Financial Modeling", "Excel", "Valuation", "Forecasting", "Accounting", "SQL", "Risk Analysis", "Budgeting"]),
 }
+FIELDS = {
+    "Data Scientist": ["Statistics", "Computer Science"],
+    "Frontend Developer": ["Computer Science", "Information Technology"],
+    "Backend Developer": ["Computer Science", "Software Engineering"],
+    "DevOps Engineer": ["Computer Science", "Information Technology"],
+    "Android Developer": ["Computer Science", "Software Engineering"],
+    "Business Analyst": ["Business Administration", "Economics"],
+    "Digital Marketer": ["Marketing", "Communications"],
+    "Financial Analyst": ["Finance", "Economics"],
+}
 SKILL_SCORES = [5, 5, 4, 4, 3, 3, 2, 2]
 FIRST = ["Aarav", "Maya", "Liam", "Sofia", "Noah", "Zara", "Ethan", "Priya", "Lucas", "Amara", "Kenji", "Elena",
          "Omar", "Chloe", "Diego", "Hana"]
@@ -40,7 +50,7 @@ LAST = ["Verma", "Brooks", "Okafor", "Lindqvist", "Tanaka", "Moreau", "Castillo"
 COMPANIES = ["Northwind Labs", "Bluepeak Systems Inc", "Harborview Group", "Cedar Analytics Ltd", "Juniper Works LLC",
              "Silverline Technologies", "Brightfield Corporation", "Summit Digital Inc"]
 SCHOOLS = ["Lakeside University", "Riverton Institute of Technology", "Westbrook University", "Eastvale College"]
-DEGREES = ["Bachelor of Technology", "Bachelor of Science", "Master of Science", "MBA"]
+DEGREES = ["Bachelor of Technology", "Bachelor of Science", "Master of Science"]
 BULLETS = ["Used {} to deliver a project ahead of schedule", "Led a team initiative built on {}",
            "Improved an existing process with {}", "Trained new colleagues in {}"]
 TYPOS = {"Kubernetes": "Kuberentes", "JavaScript": "Javascrpt", "TensorFlow": "Tensorflo",
@@ -73,7 +83,7 @@ def write_resume(path: Path, name: str, role: str, rng: random.Random) -> None:
             add("- " + rng.choice(BULLETS).format(skill))
         end = start
     add("Education", "Heading2")
-    add(f"{rng.choice(DEGREES)}, {rng.choice(SCHOOLS)}, {end - 4} - {end}")
+    add(f"{rng.choice(DEGREES)} in {rng.choice(FIELDS[role])}, {rng.choice(SCHOOLS)}, {end - 4} - {end}")
     add("Skills", "Heading2")
     add(", ".join(TYPOS.get(s, s) if rng.random() < 0.3 else s for s in skills))
     SimpleDocTemplate(str(path), pagesize=letter, title="Resume", invariant=1).build(story)
@@ -86,7 +96,8 @@ def main() -> None:
     names = rng.sample([f"{first} {last}" for first in FIRST for last in LAST], len(ROLES) * PER_ROLE)
     for role, (years, summary, skills) in ROLES.items():
         slug = role.lower().replace(" ", "_")
-        lines = [role, summary, f"At least {years} years of experience.", "", "Skills:"]
+        lines = [role, summary, f"At least {years} years of experience.",
+                 f"Bachelor's degree in {' or '.join(FIELDS[role])}.", "", "Skills:"]
         lines += [f"{skill}: {score}" for skill, score in zip(skills, SKILL_SCORES)]
         (SAMPLES / "requirements" / f"{slug}.txt").write_text("\n".join(lines) + "\n")
         for number in range(1, PER_ROLE + 1):

@@ -24,9 +24,13 @@ On the Recruiter page, click **Load 64 sample resumes**, choose **Use a sample**
 
 | Part | Weight | Meaning |
 |---|---|---|
-| Skill phrases | 0.60 | Share of the recruiter's skill scores earned. Extra mentions add little, so repeating keywords does not help much |
-| Cosine similarity | 0.25 | Relative to the closest resume in the pool |
-| Experience | 0.15 | Years worked against the minimum. Skipped if the role states none |
+| Skill phrases | 0.35 | Share of the recruiter's skill scores earned. Extra mentions add little, so repeating keywords does not help much |
+| Skills used in a job | 0.25 | Same, but only for skills named under Experience or Projects |
+| Cosine similarity | 0.20 | Relative to the closest resume in the pool |
+| Experience | 0.10 | Years worked against the minimum |
+| Degree | 0.10 | Half for the level, half for the subject |
+
+Experience and degree are skipped if the role does not ask for them.
 
 The weights are adjustable in the app. They are sensible starting points, not learned values. Because cosine is relative to the pool, scores from different pools are not comparable.
 
@@ -37,6 +41,7 @@ PDF or TXT. Scores are optional (default 3), and `|` separates alternative spell
 ```
 Data Scientist
 At least 3 years of experience.
+Bachelor's degree in Statistics or Computer Science.
 
 Skills:
 Python: 5
@@ -46,21 +51,34 @@ SQL: 3
 
 ## Comparison of methods
 
-`python scripts/evaluate.py` ranks the 64 sample resumes for each of 8 roles. Precision@8 is the share of the top 8 that were generated for that role.
+### Easy samples
 
-| Method | Precision@8 |
-|---|---|
-| Phrase matching only | 0.938 |
-| Cosine similarity only | 0.984 |
-| Phrase + cosine | 0.984 |
-| Full hybrid | 0.984 |
+`python scripts/evaluate.py` ranks the 64 sample PDFs for each of 8 roles. Phrase matching alone gets 0.922 precision@8 and every other method gets 0.984. The roles are too easy to tell apart for this to separate the methods, so it only checks that the pipeline works.
 
-The samples are synthetic and the roles are easy to tell apart, so this only checks that the pipeline works. It does not show accuracy on real hiring data, and it does not show the hybrid beating cosine similarity alone.
+### Hard samples
+
+`python scripts/evaluate_hard.py` builds 20 pools of resumes with skills written as synonyms, vague job titles, juniors with too little experience, and keyword stuffers who list every skill but worked in another field. Some qualified people never name their tools in their job descriptions ("vague"), which counts against in-job scoring. Scores are NDCG@10, where 1.0 is a perfect order.
+
+| Method | 4 stuffers per role, 30% vague | 4 stuffers, 60% vague | No stuffers, 30% vague | No stuffers, 60% vague |
+|---|---|---|---|---|
+| Phrase matching only | 0.368 | 0.357 | 0.880 | 0.864 |
+| Cosine similarity only | 0.490 | **0.497** | 0.878 | 0.856 |
+| Phrase + cosine | 0.389 | 0.375 | 0.903 | 0.888 |
+| First hybrid (0.60 phrase, 0.25 cosine, 0.15 experience) | 0.410 | 0.400 | **0.940** | **0.935** |
+| New hybrid (current default) | **0.589** | 0.465 | 0.926 | 0.883 |
+
+- No method wins everywhere. In-job scoring protects against keyword stuffing, and costs a little when nobody is stuffing.
+- With stuffers and 30% vague, stuffers fill 32% of the new hybrid's top 5, down from 80% for the first hybrid.
+- It is unfair to qualified people who do not name tools in their job descriptions. If your applicants write that way, lower the "used in a job" weight.
+- The degree part helps slightly when there are stuffers (about +0.02) and makes no clear difference otherwise.
+
+The weights were chosen before running this test and were not tuned on it. The resumes are synthetic, and their labels assume that using a skill at work matters more than listing it, so none of this shows accuracy on real hiring data. Use `--stuffers` and `--vague` to try other mixes.
 
 ## Limits
 
 - Scanned PDFs are rejected because there is no OCR.
 - Entity recognition works best on simple, single-column resumes with standard headings.
+- Skills written as synonyms (K8s for Kubernetes) are missed unless you add them with `|`.
 - Keyword counts do not understand context: "no Python experience" still counts as Python.
 - There is no login, so run it locally only. Anyone who can open the app can see every resume.
 - Use the ranking to help a person review candidates, not to reject anyone automatically. Name, email and phone are removed before the similarity comparison, but other details, such as schools, can still introduce bias.
@@ -71,7 +89,7 @@ The samples are synthetic and the roles are easy to tell apart, so this only che
 |---|---|
 | `app.py` | Recruiter and applicant pages |
 | `ranker/documents.py` | PDF text, words, requirement parsing |
-| `ranker/scoring.py` | Phrase matching, cosine similarity, hybrid ranking |
+| `ranker/scoring.py` | All the score parts and the hybrid ranking |
 | `ranker/entities.py` | Entity recognition |
 | `ranker/db.py` | SQLite storage |
 | `scripts/make_samples.py` | Generates the fictional sample data |

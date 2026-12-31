@@ -14,11 +14,13 @@ from ranker.documents import extract_text, parse_requirements  # noqa: E402
 from ranker.entities import extract_entities  # noqa: E402
 from ranker.scoring import Weights, rank  # noqa: E402
 
+OFF = {"phrase": 0, "cosine": 0, "in_job": 0, "experience": 0, "degree": 0}
 METHODS = {
-    "Phrase matching only": Weights(1, 0, 0),
-    "Cosine similarity only": Weights(0, 1, 0),
-    "Phrase + cosine": Weights(0.60, 0.25, 0),
-    "Full hybrid (with experience)": Weights(),
+    "Phrase matching only": Weights(**{**OFF, "phrase": 1}),
+    "Cosine similarity only": Weights(**{**OFF, "cosine": 1}),
+    "Phrase + cosine": Weights(**{**OFF, "phrase": 0.60, "cosine": 0.25}),
+    "First hybrid (+ experience)": Weights(**{**OFF, "phrase": 0.60, "cosine": 0.25, "experience": 0.15}),
+    "New hybrid (+ in-job, degree)": Weights(),
 }
 
 
