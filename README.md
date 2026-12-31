@@ -13,6 +13,10 @@ streamlit run app.py
 
 On the Recruiter page, click **Load 64 sample resumes**, choose **Use a sample**, then **Rank candidates**.
 
+## Host it
+
+On [Streamlit Community Cloud](https://share.streamlit.io), create an app from this repo with `app.py` as the main file and Python 3.11. Hosted there, each visitor gets a private temporary database, so nobody sees anyone else's uploads and nothing is kept. On any other host, set `DEMO_MODE=1` to get the same behaviour.
+
 ## How it works
 
 1. **Database.** Resumes, skill requirements and rankings are stored in SQLite (`resumes.db`).
@@ -80,7 +84,7 @@ The weights were chosen before running this test and were not tuned on it. The r
 - Entity recognition works best on simple, single-column resumes with standard headings.
 - Skills written as synonyms (K8s for Kubernetes) are missed unless you add them with `|`.
 - Keyword counts do not understand context: "no Python experience" still counts as Python.
-- There is no login, so run it locally only. Anyone who can open the app can see every resume.
+- There is no login. Run locally, everyone who can open the app shares one database and can see every resume. Hosted visitors are kept separate, but applicants and recruiters then cannot share a database.
 - Use the ranking to help a person review candidates, not to reject anyone automatically. Name, email and phone are removed before the similarity comparison, but other details, such as schools, can still introduce bias.
 
 ## Code

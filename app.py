@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import tempfile
 from pathlib import Path
 
 import pandas as pd
@@ -15,7 +16,17 @@ ROOT = Path(__file__).parent
 SAMPLE_RESUMES = sorted((ROOT / "samples" / "resumes").glob("*.pdf"))
 SAMPLE_JOBS = sorted((ROOT / "samples" / "requirements").glob("*.txt"))
 DEGREES = ["Not required", "Bachelor", "Master", "Doctorate"]
-db = Database(os.environ.get("RESUME_DB", ROOT / "resumes.db"))
+# Streamlit Community Cloud runs apps from /mount/src. DEMO_MODE=1 gives the same behaviour elsewhere.
+HOSTED = os.environ.get("DEMO_MODE") == "1" or Path("/mount/src") in ROOT.parents
+
+
+def open_database() -> Database:
+    """One lasting database locally. When hosted, a private temporary one for each visitor."""
+    if not HOSTED:
+        return Database(os.environ.get("RESUME_DB", ROOT / "resumes.db"))
+    if "folder" not in st.session_state:
+        st.session_state.folder = tempfile.TemporaryDirectory()  # deleted when the session is cleaned up
+    return Database(Path(st.session_state.folder.name) / "resumes.db")
 
 
 def applicant_page() -> None:
@@ -186,6 +197,10 @@ def recruiter_page() -> None:
 
 
 st.set_page_config(page_title="Resume Screening and Ranking", layout="wide")
+db = open_database()
+if HOSTED:
+    st.sidebar.info("Public demo. Other visitors cannot see what you upload, and it is lost when you reload "
+                    "the page. Please use the sample resumes or remove personal details first.")
 page = st.sidebar.radio("I am a", ["Recruiter", "Applicant"])
 if page == "Recruiter":
     recruiter_page()

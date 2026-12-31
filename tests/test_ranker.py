@@ -204,3 +204,18 @@ def test_app_ranks_samples(tmp_path, monkeypatch):
     assert any("Ranking for" in header.value for header in app.header)
     # Streamlit prints bare expressions, which would show up as stray "None" text.
     assert not any("None" in element.value for element in app.markdown)
+
+
+def test_hosted_visitors_cannot_see_each_other(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("DEMO_MODE", "1")
+    monkeypatch.setenv("RESUME_DB", str(tmp_path / "shared.db"))
+    first, second = (AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run() for _ in range(2))
+    folder = Path(first.session_state["folder"].name)
+    Database(folder / "resumes.db").add_resume(RESUME.encode(), "jane.txt")
+    first.run()
+    second.run()
+    assert first.caption[0].value == "1 resumes in the database"
+    assert second.caption[0].value == "0 resumes in the database"
+    assert not (tmp_path / "shared.db").exists()
