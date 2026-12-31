@@ -1,4 +1,4 @@
-# NLP Resume Ranker
+# Resume Screening and Ranking
 
 Ranks resumes against a skill requirement document. Applicants upload PDFs, a recruiter scores each skill by importance, and the app returns candidates best first. This is a rebuild of an undergraduate project, including the hybrid model and entity recognition that were planned at the time.
 

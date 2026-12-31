@@ -185,7 +185,7 @@ def recruiter_page() -> None:
         show_results(*st.session_state.job)
 
 
-st.set_page_config(page_title="NLP Resume Ranker", layout="wide")
+st.set_page_config(page_title="Resume Screening and Ranking", layout="wide")
 page = st.sidebar.radio("I am a", ["Recruiter", "Applicant"])
 if page == "Recruiter":
     recruiter_page()
